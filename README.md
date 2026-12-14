@@ -106,11 +106,11 @@ distribution flagged by the Anderson–Darling test.
 
 ## Files
 
-- `Water_Pollution_Project.ipynb` - full analysis notebook (cleaning, EDA, OLS, LINE
-  diagnostics, SVD, robust regression).
-- `State_Statistics_Data.csv` - raw per-state pollution data.
-- `Tableau_Visuals.png` - exported choropleth dashboard.
-- `White_Paper.pdf` - written summary of the project and findings.
+- [Analysis notebook](Water_Pollution_Project.ipynb): cleaning, EDA, OLS, LINE
+  diagnostics, SVD, and robust regression.
+- [State statistics](State_Statistics_Data.csv): raw per-state pollution data.
+- [Tableau visualizations](Tableau_Visuals.png): exported choropleth dashboard.
+- [White paper](White_Paper.pdf): written summary of the project and findings.
 
 ---
 
