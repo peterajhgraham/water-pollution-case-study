@@ -1,117 +1,64 @@
-# Applied Statistics Case Study: Classical Inference on Multivariate Environmental Data
+# Do bigger states pollute their water more?
 
-This repository walks through the full classical statistical inference pipeline - model
-specification, fitting, assumption checking, diagnostics, dimensionality reduction, and
-robust re-estimation - applied end-to-end to a real multivariate dataset. The
-environmental subject matter (state-level water pollution and landmass) is the vehicle;
-the focus is the statistical methodology and what each diagnostic tells you when its
-assumptions hold or break.
+It sounds obvious. More land, more farms, more factories, more waste.
 
-The central question is methodological: *given a small-n, heavy-tailed, multicollinear
-design matrix, which conclusions from a standard OLS workflow survive scrutiny, and
-which collapse under the LINE diagnostics?*
+So we took the EPA's water discharge records for every state, matched them with land
+area, and fitted a line. This is the story of why that line means nothing, and how
+the statistics said so.
 
-## Statistical Methods
+![Pounds of pollutants discharged per state, with Missouri far darker than the rest](Tableau_Visuals.png)
 
-Each method below is a general-purpose tool. The same pipeline is routinely applied to
-neural population recordings, fMRI BOLD time series, single-cell expression matrices,
-and any other multivariate dataset where you want to relate a response to a structured
-set of predictors and trust the resulting inference.
+One state on that map is not like the others. **Missouri reports 376 billion pounds a
+year, 61% of the national total.** Idaho is second with 13%. Texas, more than three
+times the size of either, has 2.4%.
 
-- **Ordinary Least Squares (OLS) regression.** Closed-form linear estimator minimizing
-  squared residuals. Returns coefficient estimates, standard errors, t-statistics, and
-  an F-test for overall model significance. Inference is conditional on the LINE
-  assumptions below.
-- **LINE assumption diagnostics.** The four conditions OLS inference rests on:
-  **L**inearity of the conditional mean, **I**ndependence of residuals, **N**ormality of
-  residuals, and **E**qual variance (homoskedasticity).
-- **Anderson–Darling test.** Tests the normality assumption on residuals. More sensitive
-  to tail deviations than Kolmogorov–Smirnov, which makes it a strong default when heavy
-  tails would invalidate t- and F-based inference.
-- **Durbin–Watson test.** Detects first-order autocorrelation in the residuals.
-  Statistics near 2 indicate independence; values toward 0 or 4 indicate positive or
-  negative serial correlation, respectively. Standard pre-flight for any analysis where
-  ordering carries information (time series, spatial transects, sequential trials).
-- **Breusch–Pagan test.** Tests for heteroskedasticity by regressing squared residuals
-  on the predictors. A small p-value indicates the error variance depends on the
-  predictors, which inflates or deflates OLS standard errors.
-- **Singular Value Decomposition (SVD).** Factorization X = UΣVᵀ that underlies PCA,
-  pseudoinverses, and low-rank approximation. Used here as the numerically stable route
-  to principal components when the design matrix is rank-deficient or near-collinear.
-- **Principal Component Analysis (PCA).** Orthogonal rotation of the predictor space
-  into directions of maximum variance, obtained via the SVD of the centered data
-  matrix. Used both to compress correlated predictors into a smaller orthogonal basis
-  and to refit OLS on the principal components when collinearity destabilizes the
-  original coefficient estimates.
-- **Robust regression (Huber M-estimator).** Re-fits the linear model with a loss
-  function that down-weights extreme residuals. Used as a sanity check after the
-  normality assumption fails - if the OLS and robust coefficients disagree, the OLS fit
-  was being driven by a few high-leverage points.
+## The answer
 
-This same diagnostic stack - fit a linear model, check LINE, decompose the predictor
-covariance, refit robustly - is what most applied work in neural data analysis (firing
-rate regressions, GLMs on spike counts, fMRI general linear models) and multivariate
-time series analysis actually runs under the hood.
+No, not in this data. The correlation between a state's area and its pollution is
+**0.004**. Five measures of land and water area together explain 1.3% of the
+differences between states.
 
-## Data Pipeline
+## Checking the answer
 
-- **Sources.** Per-state EPA ICIS-NPDES water pollution data (permits, pollutant
-  loadings, total pollutant pounds, toxic-weighted pounds) joined with U.S. Census
-  landmass data (total, land, inland water, and coastal water area).
-- **Cleaning.** Dropped non-state rows (territories, DC). Reset the index, stripped
-  thousands separators from numeric columns, and cast string-encoded numerics to
-  floats.
-- **Merging.** Concatenated the pollution and landmass tables on aligned state order
-  and validated the alignment row-by-row before dropping the validation column.
-- **Feature engineering.** Aggregated `Majors` and `Non-Majors` counts and pollutant
-  loadings into `Total #` and `Total Pollutant Pounds` columns to give a single
-  response variable per state.
-- **Final design.** N = 51 (50 states + DC), response = `Total Pollutant Pounds
-  (lb/yr)`, predictors = the five landmass area variables.
+A model can be wrong in ways its summary table does not show, so we tested the
+assumptions behind it too.
 
-## Key Results
+| Question | Test | Result | Verdict |
+|---|---|---|---|
+| Does area predict pollution? | Linear regression | R² = 0.013, p = 0.99 | No |
+| Are the errors normally distributed? | Anderson–Darling | p ≈ 10⁻³⁰ | **No, badly** |
+| Are the errors independent? | Durbin–Watson | 2.14 (2 is ideal) | Yes |
+| Is their spread even? | Breusch–Pagan | p = 0.996 | No sign of a problem |
+| Is the overlap between the area columns hiding something? | Regression on SVD components | R² = 0.012, p = 0.75 | No |
+| Are a few extreme states hiding something? | Robust regression (Huber) | No area effect | No |
 
-- **OLS fit is not significant.** R² = 0.013, adjusted R² = −0.096, F(5, 45) = 0.12,
-  p = 0.987. None of the five landmass coefficients reach significance at α = 0.05.
-  The naive "bigger states pollute more" hypothesis is not supported by a linear model
-  on these features alone.
-- **Normality fails hard.** Anderson–Darling A² = 12.55, p ≈ 1.8 × 10⁻³⁰. The residuals
-  are extremely heavy-tailed (skew ≈ 6.4, kurtosis ≈ 43.5), driven by a small number of
-  high-pollution outlier states. Any t- or F-based p-value from the OLS fit should be
-  treated as unreliable.
-- **Independence and equal variance hold.** Durbin–Watson = 2.14 (essentially no serial
-  correlation in the residuals) and Breusch–Pagan p = 0.996 (no evidence of
-  heteroskedasticity). Of the four LINE conditions, only normality is violated.
-- **Dimensionality reduction does not rescue the fit.** Refitting OLS on the top SVD
-  components yields R² = 0.012, p = 0.753 - the predictors are highly collinear (the
-  five area variables are near-linearly dependent), but no low-dimensional projection
-  of them explains the response either. A Huber robust re-fit confirms the same
-  conclusion with a significant intercept and no significant landmass slopes,
-  indicating the original OLS was not merely being thrown off by outliers.
+One assumption fails, and the map shows why. With one state that far from the rest,
+the usual p-values cannot be trusted. That is why the last two rows matter: two other
+routes, same answer.
 
-The methodological takeaway is that the LINE diagnostics did exactly their job: they
-flagged that the seemingly headline result ("states with more area pollute more") was
-both statistically insignificant and resting on a violated normality assumption, and
-the SVD/robust follow-ups confirmed there was no salvageable linear signal in this
-feature set.
+## What we learned
 
-## Visualizations
+- **A trend line is not evidence.** The class [white paper](White_Paper.pdf) reads the
+  line as real and says bigger states tend to pollute more. The tests do not support
+  that. The gap between the two is the lesson.
+- **Look at the data before the model.** Almost all of Missouri's total comes from its
+  minor permits. A number that large could be a real source or a reporting error, and it
+  should be checked before anything is concluded about Missouri.
+- **Size is the wrong question.** Industry, population and reporting rules are better
+  places to look next.
 
-![Tableau visualizations of state-level pollution and landmass](Tableau_Visuals.png)
+## In this repository
 
-Choropleths produced in Tableau from `land_and_pollution.csv` (exported from the
-notebook) show pollution per unit area across states - Missouri and Idaho stand out as
-high pollution-per-area outliers, which is consistent with the heavy-tailed residual
-distribution flagged by the Anderson–Darling test.
+| File | What it is |
+|---|---|
+| [`Water_Pollution_Project.ipynb`](Water_Pollution_Project.ipynb) | The full analysis with its results |
+| [`State_Statistics_Data.csv`](State_Statistics_Data.csv) | EPA discharge data by state |
+| [`Tableau_Visuals.png`](Tableau_Visuals.png) | The map above |
+| [`White_Paper.pdf`](White_Paper.pdf) | The original class write-up |
 
-## Files
+You can read the notebook, with every result, right here on GitHub. To run it, open it
+in Google Colab: it was written for Colab and downloads its two data files from Google
+Drive. The land area file is not in this repository.
 
-- [Analysis notebook](Water_Pollution_Project.ipynb): cleaning, EDA, OLS, LINE
-  diagnostics, SVD, and robust regression.
-- [State statistics](State_Statistics_Data.csv): raw per-state pollution data.
-- [Tableau visualizations](Tableau_Visuals.png): exported choropleth dashboard.
-- [White paper](White_Paper.pdf): written summary of the project and findings.
-
----
-
-*Semester-long project completed through the Brown University Data Science Institute.*
+*The data covers the 50 states and Washington, D.C. A semester project with the Brown
+University Data Science Institute, spring 2024.*
